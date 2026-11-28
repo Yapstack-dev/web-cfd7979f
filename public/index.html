@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Task Board</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#f4f5f7;color:#1f2933}
+main{max-width:1000px;margin:0 auto;padding:32px 16px}
+h1{margin:0 0 20px;font-size:1.7rem}
+form{display:flex;gap:8px;margin-bottom:20px}
+input[type=text]{flex:1;padding:10px 12px;border:1px solid #cbd2d9;border-radius:8px;font-size:1rem}
+button{cursor:pointer;border:0;border-radius:8px;padding:10px 16px;background:#3b5b8c;color:#fff;font-size:.95rem}
+button:disabled{opacity:.5}
+#msg{margin-bottom:16px;padding:10px 12px;border-radius:8px;background:#fde8e8;color:#9b1c1c;display:none}
+#board{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.col{background:#e9ecf0;border-radius:12px;padding:14px;min-height:140px}
+.col h2{margin:0 0 10px;font-size:1rem;display:flex;justify-content:space-between}
+.col h2 span{color:#7b8794;font-weight:400}
+.task{background:#fff;border-radius:8px;padding:10px;margin-bottom:8px;display:flex;align-items:center;gap:8px;box-shadow:0 1px 2px #0001}
+.task label{flex:1;word-break:break-word}
+.task.done label{text-decoration:line-through;color:#7b8794}
+.rm{background:none;color:#9b1c1c;padding:4px 8px;font-size:1.1rem}
+.empty{color:#7b8794;font-size:.9rem;text-align:center;padding:12px}
+@media(max-width:700px){#board{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>Task Board</h1>
+<form id="f"><input type="text" id="t" placeholder="New task…" aria-label="New task" required><button>Add</button></form>
+<div id="msg"></div>
+<div id="board"><div class="empty">Loading…</div></div>
+</main>
+<script>
+const cols=[['todo','To Do'],['in_progress','In Progress'],['done','Done']];
+const board=document.getElementById('board'),msg=document.getElementById('msg');
+function err(m){msg.textContent=m;msg.style.display=m?'block':'none'}
+async function call(method,url,body){
+  const r=await fetch('/api'+url,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
+  if(!r.ok)throw new Error('Request failed ('+r.status+')');
+  return r.json();
+}
+async function load(){
+  try{const tasks=await call('GET','/tasks');err('');render(tasks)}
+  catch(e){board.innerHTML='';err('Could not load tasks. '+e.message)}
+}
+function render(tasks){
+  board.innerHTML='';
+  for(const [s,name] of cols){
+    const list=tasks.filter(t=>t.status===s);
+    const c=document.createElement('div');c.className='col';
+    const h=document.createElement('h2');h.textContent=name;
+    const n=document.createElement('span');n.textContent=list.length;h.appendChild(n);c.appendChild(h);
+    if(!list.length){const e=document.createElement('div');e.className='empty';e.textContent='No tasks';c.appendChild(e)}
+    for(const t of list){
+      const d=document.createElement('div');d.className='task'+(s==='done'?' done':'');
+      const cb=document.createElement('input');cb.type='checkbox';cb.checked=s==='done';cb.id='c'+t.id;
+      cb.onchange=()=>act(()=>call('PATCH','/tasks/'+t.id,{status:cb.checked?'done':'todo'}));
+      const l=document.createElement('label');l.htmlFor=cb.id;l.textContent=t.title;
+      const b=document.createElement('button');b.className='rm';b.textContent='×';b.title='Remove';b.setAttribute('aria-label','Remove');
+      b.onclick=()=>act(()=>call('DELETE','/tasks/'+t.id));
+      d.append(cb,l,b);c.appendChild(d);
+    }
+    board.appendChild(c);
+  }
+}
+async function act(fn){try{await fn();await load()}catch(e){err(e.message);load()}}
+document.getElementById('f').onsubmit=e=>{
+  e.preventDefault();
+  const i=document.getElementById('t'),v=i.value.trim();if(!v)return;
+  act(async()=>{await call('POST','/tasks',{title:v});i.value=''});
+};
+load();
+</script></body></html>
